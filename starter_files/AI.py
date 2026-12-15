@@ -3,17 +3,17 @@ AI.py
 
 Copyright 2026 University of Michigan EECS183
 
-<#Name 1#>
-<#Uniqname 1#>
+Evan Roetman
+evancr
 
-<#Name 2#>
-<#Uniqname 2#>
+Priyom Chowdhury
+priyomc
 
-<#Name 3#>
-<#Uniqname 3#>
+Logan Santana
+santalog
 
-<#Name 4#>
-<#Uniqname 4#>
+Abid Chowdhury
+abidchow
 
 EECS 183 (Python): Final Project - Elevators
 """
@@ -21,7 +21,7 @@ EECS 183 (Python): Final Project - Elevators
 from BuildingState import BuildingState
 from Move import Move
 from Floor import Floor
-from Utility import NUM_FLOORS, NUM_ELEVATORS
+from Utility import NUM_FLOORS, NUM_ELEVATORS, ELEVATOR_CAPACITY
 
 
 def get_ai_move_string(building_state: BuildingState) -> str:
@@ -35,8 +35,52 @@ def get_ai_move_string(building_state: BuildingState) -> str:
               reads from building_state. The string should share the
               exact format as a human player's move input.
     """
-    # TO DO
-    return ""
+    best_floor = -1
+    best_elevator = -1
+    best_anger = -1
+    best_distance = NUM_FLOORS + 1
+    
+    targeted_floors = []
+    for elevator in building_state.elevators:
+        if elevator.is_servicing:
+            targeted_floors.append(elevator.target_floor)
+
+    for floor in building_state.floors:
+        if floor.floor_num in targeted_floors:
+            continue
+        if floor.num_people > 0:
+            if floor.has_up_request or floor.has_down_request:
+
+                floor_urgency = 0
+                for i in range(floor.num_people):
+                    anger = floor.people[i].anger_level
+                    floor_urgency += anger * anger
+
+                for elevator in building_state.elevators:
+                    if not elevator.is_servicing:
+                        distance = abs(elevator.current_floor - floor.floor_num)
+
+                        if floor_urgency > best_anger:
+                            best_anger = floor_urgency
+                            best_distance = distance
+                            best_floor = floor.floor_num
+                            best_elevator = elevator.elevator_id
+                        elif floor_urgency == best_anger:
+                            if distance < best_distance:
+                                best_distance = distance
+                                best_floor = floor.floor_num
+                                best_elevator = elevator.elevator_id    
+    if best_floor == -1:
+        middle_floor = NUM_FLOORS // 2
+        for elevator in building_state.elevators:
+            if not elevator.is_servicing and elevator.current_floor != middle_floor:
+                return "e" + str(elevator.elevator_id) + "f" + str(middle_floor)
+        return ""
+
+    if best_distance == 0:
+        return "e" + str(best_elevator) + "p"
+    else:
+        return "e" + str(best_elevator) + "f" + str(best_floor)
 
 
 def get_ai_pickup_list(
@@ -55,5 +99,62 @@ def get_ai_pickup_list(
               should be picked up. The string should share the exact
               format as a human player's pickup list input.
     """
-    # TO DO
-    return ""
+    upward = []
+    downward = []
+
+    for i in range(floor_to_pickup.get_num_people()):
+        person = floor_to_pickup.get_person_by_index(i)
+        current_floor = person.get_current_floor()
+        target_floor = person.get_target_floor()
+
+        if target_floor > current_floor:
+            upward.append(i)
+        elif target_floor < current_floor:
+            downward.append(i)
+
+    if len(upward) == 0 and len(downward) == 0:
+        return ""
+
+    oldest_up = 1000000
+    for index in upward:
+        person = floor_to_pickup.get_person_by_index(index)
+        if person.get_turn() < oldest_up:
+            oldest_up = person.get_turn()
+
+    oldest_down = 1000000
+    for index in downward:
+        person = floor_to_pickup.get_person_by_index(index)
+        if person.get_turn() < oldest_down:
+            oldest_down = person.get_turn()
+
+    if oldest_up <= oldest_down:
+        chosen_group = upward
+    else:
+        chosen_group = downward
+
+    for i in range(len(chosen_group)):
+        oldest_position = i
+
+        for j in range(i + 1, len(chosen_group)):
+            person_j = floor_to_pickup.get_person_by_index(chosen_group[j])
+            oldest_person = floor_to_pickup.get_person_by_index(
+                chosen_group[oldest_position]
+            )
+
+            if person_j.get_turn() < oldest_person.get_turn():
+                oldest_position = j
+
+        temporary = chosen_group[i]
+        chosen_group[i] = chosen_group[oldest_position]
+        chosen_group[oldest_position] = temporary
+
+    number_to_pickup = len(chosen_group)
+    if number_to_pickup > ELEVATOR_CAPACITY:
+        number_to_pickup = ELEVATOR_CAPACITY
+
+    pickup_string = ""
+    for i in range(number_to_pickup):
+        pickup_string = pickup_string + str(chosen_group[i])
+
+    return pickup_string
+
